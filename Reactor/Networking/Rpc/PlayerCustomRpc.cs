@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel;
 using BepInEx.Unity.IL2CPP;
 
 namespace Reactor.Networking.Rpc;
@@ -21,6 +22,19 @@ public abstract class PlayerCustomRpc<TPlugin, TData> : CustomRpc<TPlugin, Playe
     /// <param name="data">The data to send.</param>
     /// <param name="ackCallback">The callback to invoke when this packet is acknowledged.</param>
     public void Send(TData data, Action? ackCallback = null)
+    {
+        Send(PlayerControl.LocalPlayer, data, ackCallback);
+    }
+
+    /// <summary>
+    /// Sends this custom rpc on the local player with the specified <paramref name="data"/>.
+    /// </summary>
+    /// <param name="data">The data to send.</param>
+    /// <param name="immediately">Whether to send it immediately.</param>
+    /// <param name="ackCallback">The callback to invoke when this packet is acknowledged.</param>
+    [Obsolete("Non-immediate RPCs were removed in 2025.5.20. All RPCs are immediate. This property will be removed in a future version.", true)]
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public void Send(TData data, bool immediately, Action? ackCallback)
     {
         Send(PlayerControl.LocalPlayer, data, ackCallback);
     }
@@ -54,7 +68,19 @@ public abstract class PlayerCustomRpc<TPlugin> : CustomRpc<TPlugin, PlayerContro
     /// <param name="ackCallback">The callback to invoke when this packet is acknowledged.</param>
     public void Send(Action? ackCallback = null)
     {
-        Send(PlayerControl.LocalPlayer, ackCallback);
+        base.Send(PlayerControl.LocalPlayer, ackCallback);
+    }
+
+    /// <summary>
+    /// Sends this custom rpc on the local player.
+    /// </summary>
+    /// <param name="immediately">Whether to send it immediately.</param>
+    /// <param name="ackCallback">The callback to invoke when this packet is acknowledged.</param>
+    [Obsolete("Non-immediate RPCs were removed in 2025.5.20. All RPCs are immediate. This property will be removed in a future version.", true)]
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public void Send(bool immediately, Action? ackCallback)
+    {
+        base.Send(PlayerControl.LocalPlayer, ackCallback);
     }
 
     /// <summary>

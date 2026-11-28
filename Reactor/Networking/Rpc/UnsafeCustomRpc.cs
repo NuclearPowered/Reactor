@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Concurrent;
+using System.ComponentModel;
 using BepInEx.Unity.IL2CPP;
 using HarmonyLib;
 using Hazel;
@@ -85,6 +86,21 @@ public abstract class UnsafeCustomRpc
     /// <param name="innerNetObject">The <see cref="InnerNetObject"/> the rpc is being handled on.</param>
     /// <param name="data">The data associated with the rpc.</param>
     public abstract void UnsafeHandle(InnerNetObject innerNetObject, object? data);
+
+    /// <summary>
+    /// Sends this custom rpc on the specified <paramref name="innerNetObject"/> with the specified <paramref name="data"/>.
+    /// </summary>
+    /// <param name="innerNetObject">The <see cref="InnerNetObject"/> to send the rpc on.</param>
+    /// <param name="data">The data to send.</param>
+    /// <param name="immediately">Whether to send it immediately.</param>
+    /// <param name="targetClientId">Target client id, defaults to broadcast.</param>
+    /// <param name="ackCallback">The callback to invoke when this packet is acknowledged.</param>
+    [Obsolete("Non-immediate RPCs were removed in 2025.5.20. All RPCs are immediate. This property will be removed in a future version.", true)]
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public void UnsafeSend(InnerNetObject innerNetObject, object? data, bool immediately, int targetClientId, Action? ackCallback)
+    {
+        UnsafeSend(innerNetObject, data, targetClientId, ackCallback);
+    }
 
     /// <summary>
     /// Sends this custom rpc on the specified <paramref name="innerNetObject"/> with the specified <paramref name="data"/>.

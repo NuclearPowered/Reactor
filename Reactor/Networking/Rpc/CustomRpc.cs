@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel;
 using BepInEx.Unity.IL2CPP;
 using Hazel;
 using InnerNet;
@@ -63,6 +64,20 @@ public abstract class CustomRpc<TPlugin, TInnerNetObject, TData> : UnsafeCustomR
     }
 
     /// <summary>
+    /// Sends this custom rpc on the specified <paramref name="innerNetObject"/> with the specified <paramref name="data"/>.
+    /// </summary>
+    /// <param name="innerNetObject">The <see cref="InnerNetObject"/> to send the rpc on.</param>
+    /// <param name="data">The data to send.</param>
+    /// <param name="immediately">Whether to send it immediately.</param>
+    /// <param name="ackCallback">The callback to invoke when this packet is acknowledged.</param>
+    [Obsolete("Non-immediate RPCs were removed in 2025.5.20. All RPCs are immediate. This property will be removed in a future version.", true)]
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public void Send(InnerNetObject innerNetObject, TData data, bool immediately, Action? ackCallback)
+    {
+        UnsafeSend(innerNetObject, data, -1, ackCallback);
+    }
+
+    /// <summary>
     /// Sends this custom rpc on the specified <paramref name="innerNetObject"/> with the specified <paramref name="data"/> to the specified target.
     /// </summary>
     /// <param name="innerNetObject">The <see cref="InnerNetObject"/> to send the rpc on.</param>
@@ -123,7 +138,20 @@ public abstract class CustomRpc<TPlugin, TInnerNetObject> : UnsafeCustomRpc wher
     /// <param name="ackCallback">The callback to invoke when this packet is acknowledged.</param>
     public void Send(InnerNetObject innerNetObject, Action? ackCallback = null)
     {
-        UnsafeSend(innerNetObject, null, ackCallback: ackCallback);
+        UnsafeSend(innerNetObject, null, -1, ackCallback);
+    }
+
+    /// <summary>
+    /// Sends this custom rpc on the specified <paramref name="innerNetObject"/>.
+    /// </summary>
+    /// <param name="innerNetObject">The <see cref="InnerNetObject"/> to send the rpc on.</param>
+    /// <param name="immediately">Whether to send it immediately.</param>
+    /// <param name="ackCallback">The callback to invoke when this packet is acknowledged.</param>
+    [Obsolete("Non-immediate RPCs were removed in 2025.5.20. All RPCs are immediate. This property will be removed in a future version.", true)]
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public void Send(InnerNetObject innerNetObject, bool immediately, Action? ackCallback)
+    {
+        UnsafeSend(innerNetObject, null, -1, ackCallback);
     }
 
     /// <summary>
