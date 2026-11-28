@@ -52,9 +52,12 @@ public sealed class MethodRpcAttribute : Attribute
     }
 
     /// <inheritdoc cref="MethodRpcAttribute(uint)"/>
-    public MethodRpcAttribute(Enum id)
-        : this(Convert.ToUInt32(id, NumberFormatInfo.InvariantInfo))
+    public MethodRpcAttribute(object id)
     {
+        if (id is not Enum)
+            throw new ArgumentException("The id must either be uint or an enum value.", nameof(id));
+
+        Id = Convert.ToUInt32(id, NumberFormatInfo.InvariantInfo);
     }
 
     /// <summary>
