@@ -24,6 +24,7 @@ public class MethodRpc : UnsafeCustomRpc
     private delegate object HandleDelegate(InnerNetObject innerNetObject, object[] args);
 
     private readonly HandleDelegate _handle;
+    private readonly ParameterInfo[] _params;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="MethodRpc"/> class.
@@ -39,16 +40,16 @@ public class MethodRpc : UnsafeCustomRpc
         LocalHandling = localHandling;
         SendOption = option;
 
-        var parameters = method.GetParameters();
+        _params = method.GetParameters();
 
         if (method.IsStatic)
         {
-            if (method.IsStatic && parameters.Length == 0)
+            if (_params.Length == 0)
             {
                 throw new ArgumentException("Static method rpc requires at least one argument", nameof(method));
             }
 
-            var innerNetObjectType = parameters.First().ParameterType;
+            var innerNetObjectType = _params.First().ParameterType;
 
             if (!typeof(InnerNetObject).IsAssignableFrom(innerNetObjectType))
             {
@@ -67,7 +68,7 @@ public class MethodRpc : UnsafeCustomRpc
             InnerNetObjectType = method.DeclaringType;
         }
 
-        _handle = Hook(method, parameters, method.IsStatic);
+        _handle = Hook(method, _params, method.IsStatic);
     }
 
     /// <summary>
@@ -121,12 +122,11 @@ public class MethodRpc : UnsafeCustomRpc
     /// <inheritdoc />
     public override object UnsafeRead(MessageReader reader)
     {
-        var parameters = Method.GetParameters();
-        var args = new object[parameters.Length - 1];
+        var args = new object[_params.Length - 1];
 
-        for (var i = 1; i < parameters.Length; i++)
+        for (var i = 1; i < _params.Length; i++)
         {
-            var parameter = parameters[i];
+            var parameter = _params[i];
             args[i - 1] = reader.Deserialize(parameter.ParameterType);
         }
 
@@ -156,6 +156,8 @@ public class MethodRpc : UnsafeCustomRpc
     }
 
     private static readonly MethodInfo _sendMethod = AccessTools.Method(typeof(MethodRpc), nameof(Send));
+    private static readonly MethodInfo _fromIntPtr = AccessTools.Method(typeof(GCHandle), nameof(GCHandle.FromIntPtr));
+    private static readonly MethodInfo _targetGetter = AccessTools.PropertyGetter(typeof(GCHandle), nameof(GCHandle.Target));
 
     /// <summary>
     /// Hooks the <paramref name="method"/> rpc with a dynamic method that sends it.
@@ -203,11 +205,11 @@ public class MethodRpc : UnsafeCustomRpc
                 // il.Emit(OpCodes.Ldobj, typeof(MethodRpc));
 
                 // Workaround for ^, speed seems to be the same
-                il.Emit(OpCodes.Call, AccessTools.Method(typeof(GCHandle), nameof(GCHandle.FromIntPtr)));
+                il.Emit(OpCodes.Call, _fromIntPtr);
                 var temp = il.DeclareLocal(typeof(GCHandle));
                 il.Emit(OpCodes.Stloc, temp);
                 il.Emit(OpCodes.Ldloca, temp);
-                il.Emit(OpCodes.Call, AccessTools.PropertyGetter(typeof(GCHandle), nameof(GCHandle.Target)));
+                il.Emit(OpCodes.Call, _targetGetter);
             }
 
             il.Emit(OpCodes.Ldarg_0);

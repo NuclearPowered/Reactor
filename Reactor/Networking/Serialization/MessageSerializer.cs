@@ -244,6 +244,24 @@ public static class MessageSerializer
         }
     }
 
+    private static readonly Dictionary<Type, Action<MessageWriter, object>> _basicWriters = new()
+    {
+        [typeof(int)] = (w, o) => w.WritePacked((int) o),
+        [typeof(uint)] = (w, o) => w.WritePacked((uint) o),
+        [typeof(byte)] = (w, o) => w.Write((byte) o),
+        [typeof(float)] = (w, o) => w.Write((float) o),
+        [typeof(sbyte)] = (w, o) => w.Write((sbyte) o),
+        [typeof(ushort)] = (w, o) => w.Write((ushort) o),
+        [typeof(short)] = (w, o) => w.Write((short) o),
+        [typeof(bool)] = (w, o) => w.Write((bool) o),
+        [typeof(ulong)] = (w, o) => w.WritePacked((ulong) o),
+        [typeof(long)] = (w, o) => w.WritePacked((long) o),
+        [typeof(Vector2)] = (w, o) => w.Write((Vector2) o),
+        [typeof(string)] = (w, o) => w.Write((string) o),
+        [typeof(Color)] = (w, o) => w.Write((Color) o),
+        [typeof(Color32)] = (w, o) => w.Write((Color32) o),
+    };
+
     /// <summary>
     /// Serializes an <paramref name="object"/> to the <paramref name="writer"/>.
     /// </summary>
@@ -251,64 +269,49 @@ public static class MessageSerializer
     /// <param name="object">The <see cref="object"/> to be written.</param>
     public static void Serialize(this MessageWriter writer, object @object)
     {
-        switch (@object)
+        if (@object == null)
+            throw new ArgumentNullException(nameof(@object), "Cannot serialize a null object.");
+
+        var type = @object.GetType();
+
+        if (_basicWriters.TryGetValue(type, out var writeAction))
         {
-            case int i:
-                writer.WritePacked(i);
-                break;
-            case uint i:
-                writer.WritePacked(i);
-                break;
-            case byte i:
-                writer.Write(i);
-                break;
-            case float i:
-                writer.Write(i);
-                break;
-            case sbyte i:
-                writer.Write(i);
-                break;
-            case ushort i:
-                writer.Write(i);
-                break;
-            case bool i:
-                writer.Write(i);
-                break;
-            case ulong i:
-                writer.WritePacked(i);
-                break;
-            case long i:
-                writer.WritePacked(i);
-                break;
-            case Vector2 i:
-                writer.Write(i);
-                break;
-            case string i:
-                writer.Write(i);
-                break;
-            case Color i:
-                writer.Write(i);
-                break;
-            case Color32 i:
-                writer.Write(i);
-                break;
-            case Enum i:
-                writer.Write(i);
-                break;
-            case INetSerializable i:
-                i.WriteTo(writer);
-                break;
-            default:
-                var type = @object.GetType();
-                var converter = FindConverter(type);
-
-                if (converter != null)
-                    converter.UnsafeWrite(writer, @object);
-                else
-                    throw new NotSupportedException("Couldn't serialize " + type.Name);
-
-                break;
+            writeAction(writer, @object);
+            return;
         }
+
+        if (@object is Enum e)
+        {
+            writer.Write(e);
+            return;
+        }
+
+        if (@object is INetSerializable netSerializable)
+        {
+            netSerializable.WriteTo(writer);
+            return;
+        }
+
+        if (type.IsArray)
+        {
+            var array = (Array) @object;
+            writer.WritePacked(array.Length);
+
+            foreach (var element in array)
+                writer.Serialize(element);
+
+            return;
+        }
+
+        var converter = FindConverter(type);
+
+        if (converter != null)
+        {
+            converter.UnsafeWrite(writer, @object);
+            return;
+        }
+
+        throw new NotSupportedException("Couldn't serialize " + type.Name);
     }
 
     /// <summary>
@@ -362,6 +365,18 @@ public static class MessageSerializer
             return instance;
         }
 
+        if (objectType.IsArray)
+        {
+            var count = reader.ReadPackedInt32();
+            var elemType = objectType.GetElementType()!;
+            var array = Array.CreateInstance(elemType, count);
+
+            for (var i = 0; i < count; i++)
+                array.SetValue(reader.Deserialize(elemType), i);
+
+            return array;
+        }
+
         var converter = FindConverter(objectType);
 
         if (converter != null)
@@ -369,7 +384,7 @@ public static class MessageSerializer
             return converter.UnsafeRead(reader, objectType);
         }
 
-        throw new NotSupportedException("Couldn't deserialize " + objectType);
+        throw new NotSupportedException("Couldn't deserialize " + objectType.Name);
     }
 
     private static readonly ConcurrentDictionary<Type, ConstructorInfo?> _constructors = new();
