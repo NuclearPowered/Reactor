@@ -60,7 +60,7 @@ public abstract class CustomRpc<TPlugin, TInnerNetObject, TData> : UnsafeCustomR
     /// <param name="ackCallback">The callback to invoke when this packet is acknowledged.</param>
     public void Send(InnerNetObject innerNetObject, TData data, Action? ackCallback = null)
     {
-        UnsafeSend(innerNetObject, data, ackCallback: ackCallback);
+        UnsafeSend(innerNetObject, data, 1, ackCallback);
     }
 
     /// <summary>
