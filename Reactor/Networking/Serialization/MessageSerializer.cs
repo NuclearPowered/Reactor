@@ -26,13 +26,16 @@ public static class MessageSerializer
         Combined,
     }
 
-    internal static void ClearMaps()
+    internal static void WarmUp()
     {
         MessageConverterMap.Clear();
+
+        foreach (var type in _basicWriters.Keys)
+            WarmUp(type, true);
     }
 
     /// <summary>
-    /// Registers a MessageConverter.
+    /// Registers a MessageConverter type.
     /// </summary>
     /// <param name="type">The Type of the MessageConverter to be registered.</param>
     public static void Register(Type type)
@@ -53,6 +56,19 @@ public static class MessageSerializer
             var messageConverter = (UnsafeMessageConverter) CreateObject(type)!;
             MessageConverters.Add(messageConverter);
         }
+    }
+
+    /// <summary>
+    /// Pre-caches the converter search for the provided type, preventing freeze frames for the first RPC call.
+    /// </summary>
+    /// <param name="type">The type to warm up.</param>
+    /// <param name="warmArray">An optional flag to allow warming up the array counterpart.</param>
+    public static void WarmUp(Type type, bool warmArray = false)
+    {
+        FindConverter(type);
+
+        if (warmArray)
+            FindConverter(type.MakeArrayType());
     }
 
     /// <summary>

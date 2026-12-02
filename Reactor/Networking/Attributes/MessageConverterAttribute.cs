@@ -22,28 +22,27 @@ public sealed class MessageConverterAttribute : Attribute
     /// <param name="assembly">The assembly to search.</param>
     public static void Register(Assembly assembly)
     {
-        if (_registeredAssemblies.Contains(assembly)) return;
-        _registeredAssemblies.Add(assembly);
+        if (_registeredAssemblies.Add(assembly)) return;
 
         foreach (var type in assembly.GetTypes())
         {
-            var attribute = type.GetCustomAttribute<MessageConverterAttribute>();
-
-            if (attribute != null)
+            if (!type.IsDefined(typeof(MessageConverterAttribute)))
             {
-                if (!type.IsSubclassOf(typeof(UnsafeMessageConverter)))
-                {
-                    throw new InvalidOperationException($"Type {type.FullDescription()} has {nameof(MessageConverterAttribute)} but doesn't extend {nameof(UnsafeMessageConverter)}.");
-                }
+                continue;
+            }
 
-                try
-                {
-                    MessageSerializer.Register(type);
-                }
-                catch (Exception e)
-                {
-                    Warning($"Failed to register {type.FullDescription()}: {e}");
-                }
+            if (!type.IsSubclassOf(typeof(UnsafeMessageConverter)))
+            {
+                throw new InvalidOperationException($"Type {type.FullDescription()} has {nameof(MessageConverterAttribute)} but doesn't extend {nameof(UnsafeMessageConverter)}.");
+            }
+
+            try
+            {
+                MessageSerializer.Register(type);
+            }
+            catch (Exception e)
+            {
+                Warning($"Failed to register {type.FullDescription()}: {e}");
             }
         }
     }
@@ -51,6 +50,6 @@ public sealed class MessageConverterAttribute : Attribute
     internal static void Initialize()
     {
         IL2CPPChainloader.Instance.PluginLoad += (_, assembly, _) => Register(assembly);
-        IL2CPPChainloader.Instance.Finished += MessageSerializer.ClearMaps;
+        IL2CPPChainloader.Instance.Finished += MessageSerializer.WarmUp;
     }
 }
