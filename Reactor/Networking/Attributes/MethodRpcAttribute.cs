@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
+using System.Globalization;
 using System.Linq;
 using System.Reflection;
 using BepInEx.Unity.IL2CPP;
@@ -36,7 +38,8 @@ public sealed class MethodRpcAttribute : Attribute
     /// <summary>
     /// Gets or sets a value indicating whether the rpc should be sent immediately.
     /// </summary>
-    [Obsolete("Non-immediate RPCs were removed in 2025.5.20. All RPCs are immediate. This property will be removed in a future version.")]
+    [Obsolete("Non-immediate RPCs were removed in 2025.5.20. All RPCs are immediate. This property will be removed in a future version.", true)]
+    [EditorBrowsable(EditorBrowsableState.Never)]
     public bool SendImmediately { get; set; } = true;
 
     /// <summary>
@@ -48,6 +51,15 @@ public sealed class MethodRpcAttribute : Attribute
         Id = id;
     }
 
+    /// <inheritdoc cref="MethodRpcAttribute(uint)"/>
+    public MethodRpcAttribute(object id)
+    {
+        if (id is not Enum)
+            throw new ArgumentException("The id must either be uint or an enum value.", nameof(id));
+
+        Id = Convert.ToUInt32(id, NumberFormatInfo.InvariantInfo);
+    }
+
     /// <summary>
     /// Registers all method rpc's annotated with <see cref="MethodRpcAttribute"/> in the specified <paramref name="assembly"/>.
     /// </summary>
@@ -56,11 +68,10 @@ public sealed class MethodRpcAttribute : Attribute
     /// <param name="plugin">The plugin to register the rpc to.</param>
     public static void Register(Assembly assembly, BasePlugin plugin)
     {
-        if (_registeredAssemblies.Contains(assembly)) return;
-        _registeredAssemblies.Add(assembly);
+        if (!_registeredAssemblies.Add(assembly)) return;
 
         var methods = assembly.GetTypes()
-            .SelectMany(t => t.GetMethods(BindingFlags.Static | BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public));
+            .SelectMany(t => t.GetMethods(BindingFlags.Static | BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.DeclaredOnly));
 
         foreach (var method in methods)
         {
