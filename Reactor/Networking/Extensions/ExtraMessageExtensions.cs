@@ -4,7 +4,6 @@ using System.IO;
 using System.Runtime.CompilerServices;
 using Hazel;
 using Hazel.Udp;
-using Reactor.Networking.Serialization;
 using UnityEngine;
 
 namespace Reactor.Networking.Extensions;
@@ -71,7 +70,23 @@ public static class ExtraMessageExtensions
     /// <param name="writer">The <see cref="MessageWriter"/> to write to.</param>
     /// <param name="value">The <see cref="Enum"/> to write.</param>
     public static void Write(this MessageWriter writer, Enum value)
-        => writer.Serialize(Convert.ChangeType(value, Enum.GetUnderlyingType(value.GetType()), NumberFormatInfo.InvariantInfo));
+    {
+        var enumType = value.GetType();
+        var underlying = Enum.GetUnderlyingType(enumType);
+        var number = Convert.ChangeType(value, underlying, NumberFormatInfo.InvariantInfo);
+        switch (number)
+        {
+            case byte b: writer.Write(b); break;
+            case sbyte sb: writer.Write(sb); break;
+            case ushort us: writer.Write(us); break;
+            case short s: writer.Write(s); break;
+            case uint ui: writer.Write(ui); break;
+            case int i: writer.Write(i); break;
+            case ulong ul: writer.Write(ul); break;
+            case long l: writer.Write(l); break;
+            default: throw new NotSupportedException($"Enum {enumType.Name} with underlying type {underlying.Name} is not supported.");
+        }
+    }
 
     /// <summary>
     /// Writes a(n) <typeparamref name="T"/> to the <paramref name="writer"/>.
@@ -198,7 +213,24 @@ public static class ExtraMessageExtensions
     /// <param name="reader">The <see cref="MessageReader"/> to read from.</param>
     /// <param name="enumType">The type of the enum.</param>
     /// <returns>An <see cref="Enum"/> value from the <paramref name="reader"/>.</returns>
-    public static object ReadEnum(this MessageReader reader, Type enumType) => Enum.ToObject(enumType, reader.Deserialize(Enum.GetUnderlyingType(enumType)));
+    public static object ReadEnum(this MessageReader reader, Type enumType)
+    {
+        var underlying = Enum.GetUnderlyingType(enumType);
+        object value = underlying.Name switch
+        {
+            nameof(Byte) => reader.ReadByte(),
+            nameof(SByte) => reader.ReadSByte(),
+            nameof(UInt16) => reader.ReadUInt16(),
+            nameof(Int16) => reader.ReadInt16(),
+            nameof(UInt32) => reader.ReadUInt32(),
+            nameof(Int32) => reader.ReadInt32(),
+            nameof(UInt64) => reader.ReadUInt64(),
+            nameof(Int64) => reader.ReadInt64(),
+            _ => throw new NotSupportedException($"Enum {enumType.Name} with underlying type {underlying.Name} is not supported."),
+        };
+
+        return Enum.ToObject(enumType, value);
+    }
 
     /// <summary>
     /// Reads a(n) packed <typeparamref name="T"/> from the <paramref name="reader"/>.
