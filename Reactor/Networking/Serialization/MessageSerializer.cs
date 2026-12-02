@@ -26,6 +26,22 @@ public static class MessageSerializer
         Combined,
     }
 
+    private sealed class DelegateMessageConverter<T> : MessageConverter<T>
+    {
+        private readonly Action<MessageWriter, T> _writer;
+        private readonly Func<MessageReader, T> _reader;
+
+        public DelegateMessageConverter(Action<MessageWriter, T> writer, Func<MessageReader, T> reader)
+        {
+            _writer = writer ?? throw new ArgumentNullException(nameof(writer));
+            _reader = reader ?? throw new ArgumentNullException(nameof(reader));
+        }
+
+        public override void Write(MessageWriter writer, T value) => _writer(writer, value);
+
+        public override T Read(MessageReader reader, Type objectType) => _reader(reader);
+    }
+
     internal static void WarmUp()
     {
         MessageConverterMap.Clear();
@@ -56,6 +72,26 @@ public static class MessageSerializer
             var messageConverter = (UnsafeMessageConverter) CreateObject(type)!;
             MessageConverters.Add(messageConverter);
         }
+    }
+
+    /// <summary>
+    /// Registers simple delegates to read and write a particular type.
+    /// </summary>
+    /// <typeparam name="T">The type to register.</typeparam>
+    /// <param name="writer">The writer delegate.</param>
+    /// <param name="reader">The reader delegate.</param>
+    public static void Register<T>(Action<MessageWriter, T> writer, Func<MessageReader, T> reader)
+    {
+        var type = typeof(T);
+
+        if (_basicReaders.ContainsKey(type) || _basicWriters.ContainsKey(type))
+            throw new ArgumentException($"Cannot override reading and writing for existing basic type {type.Name}", nameof(T));
+
+        var converter = new DelegateMessageConverter<T>(writer, reader);
+        MessageConverters.Add(converter);
+
+        MessageConverterMap.TryRemove((type, SearchMode.Basic), out _);
+        MessageConverterMap.TryRemove((type, SearchMode.Combined), out _);
     }
 
     /// <summary>
