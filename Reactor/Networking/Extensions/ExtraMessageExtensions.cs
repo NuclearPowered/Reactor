@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.IO;
+using System.Runtime.CompilerServices;
 using Hazel;
 using Hazel.Udp;
 using Reactor.Networking.Serialization;
@@ -23,7 +24,7 @@ public static class ExtraMessageExtensions
     }
 
     /// <summary>
-    /// Writes a packed long value to the <paramref name="writer"/>.
+    /// Writes a packed <see cref="long"/> value to the <paramref name="writer"/>.
     /// </summary>
     /// <param name="writer">The <see cref="MessageWriter"/> to write to.</param>
     /// <param name="value">The <see cref="long"/> to write.</param>
@@ -35,7 +36,7 @@ public static class ExtraMessageExtensions
     }
 
     /// <summary>
-    /// Writes a packed ulong value to the <paramref name="writer"/>.
+    /// Writes a packed <see cref="ulong"/> to the <paramref name="writer"/>.
     /// </summary>
     /// <param name="writer">The <see cref="MessageWriter"/> to write to.</param>
     /// <param name="value">The <see cref="ulong"/> to write.</param>
@@ -65,11 +66,28 @@ public static class ExtraMessageExtensions
     }
 
     /// <summary>
-    /// Writes an Enum value to the <paramref name="writer"/>.
+    /// Writes an <see cref="Enum"/> value to the <paramref name="writer"/>.
     /// </summary>
     /// <param name="writer">The <see cref="MessageWriter"/> to write to.</param>
     /// <param name="value">The <see cref="Enum"/> to write.</param>
-    public static void Write(this MessageWriter writer, Enum value) => writer.Serialize(Convert.ChangeType(value, Enum.GetUnderlyingType(value.GetType()), CultureInfo.InvariantCulture));
+    public static void Write(this MessageWriter writer, Enum value)
+        => writer.Serialize(Convert.ChangeType(value, Enum.GetUnderlyingType(value.GetType()), NumberFormatInfo.InvariantInfo));
+
+    /// <summary>
+    /// Writes a(n) <typeparamref name="T"/> to the <paramref name="writer"/>.
+    /// </summary>
+    /// <typeparam name="T">The type of the enum.</typeparam>
+    /// <param name="writer">The <see cref="MessageWriter"/> to write to.</param>
+    /// <param name="value">The <typeparamref name="T"/> to write.</param>
+    public static void Write<T>(this MessageWriter writer, T value) where T : unmanaged, Enum => EnumDelegates<T>.Writer(writer, value);
+
+    /// <summary>
+    /// Writes a packed <typeparamref name="T"/> to the <paramref name="writer"/>.
+    /// </summary>
+    /// <typeparam name="T">The type of the enum.</typeparam>
+    /// <param name="writer">The <see cref="MessageWriter"/> to write to.</param>
+    /// <param name="value">The <typeparamref name="T"/> to write.</param>
+    public static void WritePacked<T>(this MessageWriter writer, T value) where T : unmanaged, Enum => EnumDelegates<T>.PackedWriter(writer, value);
 
     /// <summary>
     /// Writes a long value to the <paramref name="writer"/>.
@@ -167,20 +185,28 @@ public static class ExtraMessageExtensions
     }
 
     /// <summary>
-    /// Reads an enum value and casts it to the specified type from a network message.
+    /// Reads a(n) <typeparamref name="T"/> from the <paramref name="reader"/>.
     /// </summary>
     /// <param name="reader">The <see cref="MessageReader"/> to read from.</param>
     /// <typeparam name="T">The <see cref="Enum"/> type to convert to.</typeparam>
-    /// <returns>An <see cref="Enum"/> value from the <paramref name="reader"/>.</returns>
-    public static T ReadEnum<T>(this MessageReader reader) where T : struct, Enum => (T) reader.ReadEnum(typeof(T));
+    /// <returns>A(n) <typeparamref name="T"/> value from the <paramref name="reader"/>.</returns>
+    public static T ReadEnum<T>(this MessageReader reader) where T : struct, Enum => EnumDelegates<T>.Reader(reader);
 
     /// <summary>
-    /// Reads an enum value from a network message.
+    /// Reads an <see cref="Enum"/> from the <paramref name="reader"/>.
     /// </summary>
     /// <param name="reader">The <see cref="MessageReader"/> to read from.</param>
     /// <param name="enumType">The type of the enum.</param>
-    /// <returns>The resulting enum value from the <paramref name="reader"/>.</returns>
+    /// <returns>An <see cref="Enum"/> value from the <paramref name="reader"/>.</returns>
     public static object ReadEnum(this MessageReader reader, Type enumType) => Enum.ToObject(enumType, reader.Deserialize(Enum.GetUnderlyingType(enumType)));
+
+    /// <summary>
+    /// Reads a(n) packed <typeparamref name="T"/> from the <paramref name="reader"/>.
+    /// </summary>
+    /// <param name="reader">The <see cref="MessageReader"/> to read from.</param>
+    /// <typeparam name="T">The <see cref="Enum"/> type to convert to.</typeparam>
+    /// <returns>A(n) <typeparamref name="T"/> value from the <paramref name="reader"/>.</returns>
+    public static T ReadPackedEnum<T>(this MessageReader reader) where T : struct, Enum => EnumDelegates<T>.PackedReader(reader);
 
     /// <summary>
     /// Reads a long value from a network message.
@@ -233,4 +259,77 @@ public static class ExtraMessageExtensions
         connection.AttachReliableID(buffer, 1, ackCallback);
         connection.WriteBytesToConnection(buffer, buffer.Length);
     }
+
+    private static class EnumDelegates<T> where T : struct, Enum
+    {
+        public static readonly Action<MessageWriter, T> Writer = GetWriter<T>();
+        public static readonly Action<MessageWriter, T> PackedWriter = GetPackedWriter<T>();
+
+        public static readonly Func<MessageReader, T> Reader = GetReader<T>();
+        public static readonly Func<MessageReader, T> PackedReader = GetPackedReader<T>();
+    }
+
+    private static unsafe Action<MessageWriter, T> GetWriter<T>() where T : struct, Enum
+    {
+        var enumType = typeof(T);
+        var underlying = Enum.GetUnderlyingType(enumType);
+        return Unsafe.SizeOf<T>() switch
+        {
+            1 => (w, v) => w.Write(Unsafe.As<T, byte>(ref v)),
+            2 => (w, v) => w.Write(Unsafe.As<T, ushort>(ref v)),
+            4 => (w, v) => w.Write(Unsafe.As<T, uint>(ref v)),
+            8 => (w, v) => w.Write(Unsafe.As<T, ulong>(ref v)),
+            _ => throw new NotSupportedException($"Enum {enumType.Name} with underlying type {underlying.Name} is not supported."),
+        };
+    }
+
+    private static unsafe Action<MessageWriter, T> GetPackedWriter<T>() where T : struct, Enum
+    {
+        var enumType = typeof(T);
+        var underlying = Enum.GetUnderlyingType(enumType);
+        return Unsafe.SizeOf<T>() switch
+        {
+            1 => (w, v) => w.Write(Unsafe.As<T, byte>(ref v)),
+            2 => (w, v) => w.Write(Unsafe.As<T, ushort>(ref v)),
+            4 when underlying == typeof(int) => (w, v) => w.WritePacked(Unsafe.As<T, int>(ref v)),
+            4 => (w, v) => w.WritePacked(Unsafe.As<T, uint>(ref v)),
+            8 when underlying == typeof(long) => (w, v) => w.WritePacked(Unsafe.As<T, long>(ref v)),
+            8 => (w, v) => w.WritePacked(Unsafe.As<T, ulong>(ref v)),
+            _ => throw new NotSupportedException($"Enum {enumType.Name} with underlying type {underlying.Name} is not supported."),
+        };
+    }
+
+    private static unsafe Func<MessageReader, T> GetReader<T>() where T : struct, Enum
+    {
+        var enumType = typeof(T);
+        var underlying = Enum.GetUnderlyingType(enumType);
+        return Unsafe.SizeOf<T>() switch
+        {
+            1 => r => r.ReadByte().FastCast<byte, T>(),
+            2 => r => r.ReadUInt16().FastCast<ushort, T>(),
+            4 => r => r.ReadUInt32().FastCast<uint, T>(),
+            8 => r => r.ReadUInt64().FastCast<ulong, T>(),
+            _ => throw new NotSupportedException($"Enum {enumType.Name} with underlying type {underlying.Name} is not supported."),
+        };
+    }
+
+    private static unsafe Func<MessageReader, T> GetPackedReader<T>() where T : struct, Enum
+    {
+        var enumType = typeof(T);
+        var underlying = Enum.GetUnderlyingType(enumType);
+        return Unsafe.SizeOf<T>() switch
+        {
+            1 => r => r.ReadByte().FastCast<byte, T>(),
+            2 => r => r.ReadUInt16().FastCast<ushort, T>(),
+            4 when underlying == typeof(int) => r => r.ReadPackedInt32().FastCast<int, T>(),
+            4 => r => r.ReadPackedUInt32().FastCast<uint, T>(),
+            8 when underlying == typeof(long) => r => r.ReadPackedInt64().FastCast<long, T>(),
+            8 => r => r.ReadPackedUInt64().FastCast<ulong, T>(),
+            _ => throw new NotSupportedException($"Enum {enumType.Name} with underlying type {underlying.Name} is not supported."),
+        };
+    }
+
+    // This only exists because I'm getting bogus "Fix formatting" warnings with no way to resolve them
+    // This is a very weird fix for said problem
+    private static TTo FastCast<TFrom, TTo>(this TFrom input) => Unsafe.As<TFrom, TTo>(ref input);
 }
